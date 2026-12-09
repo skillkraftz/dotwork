@@ -34,5 +34,6 @@ export const idbBackend: Backend & { check(): Promise<void> } = {
   check: () => run('readwrite', (s) => s.count()).then(() => undefined),
   all: () => run('readonly', (s) => s.getAll() as IDBRequest<LibraryItem[]>),
   put: (item) => run('readwrite', (s) => s.put(item)).then(() => undefined),
+  get: (id) => run('readonly', (s) => s.get(id) as IDBRequest<LibraryItem | undefined>),
   remove: (id) => run('readwrite', (s) => s.delete(id)).then(() => undefined),
 };

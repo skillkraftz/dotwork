@@ -119,6 +119,8 @@ export class DocSession<K extends DocKind> {
   /** The Library entry. Null for a built-in, and for a new document until its first write has worked. */
   id: string | null = null;
   name = '';
+  /** The `updated` of the entry as this tab last read or wrote it; a save over a different one is refused (another tab wrote). */
+  private stamp: string | null = null;
   /** The name of the built-in being shown, or null. */
   builtin: string | null = null;
   readonly autosave: Autosave;
@@ -148,8 +150,9 @@ export class DocSession<K extends DocKind> {
       const item = await this.library.create(this.kind, this.name, data);
       this.id = item.id;
       this.name = item.name;
+      this.stamp = item.updated;
     } else {
-      await this.library.write(this.kind, this.id, this.name, data);
+      this.stamp = (await this.library.write(this.kind, this.id, this.name, data, this.stamp)).updated;
     }
     this.emit();
   }
@@ -182,6 +185,7 @@ export class DocSession<K extends DocKind> {
     this.id = id;
     this.name = name;
     this.builtin = builtin;
+    this.stamp = null;
     this.autosave.reset();
     this.emit();
   }
@@ -204,6 +208,7 @@ export class DocSession<K extends DocKind> {
     if (!(await this.flush())) return false;
     if (item.id !== this.id) await this.discardIfPristine();
     this.attach(item.id, item.name, null);
+    this.stamp = item.updated;
     this.adapter.show(item.data as Content<K>);
     return true;
   }
@@ -258,6 +263,6 @@ export class DocSession<K extends DocKind> {
 
   /** The entry this session shows was renamed or removed elsewhere (the Library window). */
   renamedElsewhere(id: string, name: string) {
-    if (this.id === id) { this.name = name; this.emit(); }
+    if (this.id === id) { this.name = name; this.stamp = null; this.emit(); } // the rename changed `updated`: not a conflict
   }
 }

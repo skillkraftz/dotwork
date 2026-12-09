@@ -16,6 +16,7 @@ import { Toolbar, modeOfTool, type BarMode } from './toolbar';
 import { Store, type Tool } from './store';
 import { Library, isOldFormat } from './library/library';
 import { CANT_KEEP, Keeper } from './library/keeper';
+import { watchTabs, type Tabs } from './library/tabs';
 import { Favorites } from './library/favorites';
 import { idbBackend } from './library/idb';
 import { LibraryDialog } from './library/dialog';
@@ -795,6 +796,7 @@ $('settings').onclick = () => { notify(null); settingsDialog.show(); };
 
 const favorites = new Favorites((() => { try { return localStorage; } catch { return null; } })());
 const libraryDialog = new LibraryDialog(library, {
+  persisted: () => keeper.persisted,
   view: () => view,
   examples,
   widgets,
@@ -840,9 +842,12 @@ const docStatus = $('doc-status');
 /** The notice that says why a write failed, so that it goes away when the next write works. */
 let failureShown = false;
 
+let tabs: Tabs | undefined;
+let announced: string | null = null;
 function renderDocbar() {
   renderEditBar();
   const session = docSession();
+  if (session.id && session.id !== announced) { announced = session.id; tabs?.announce(session.id); }
   $('docbar').hidden = !session.name || editHere !== null;
   $('keep-warning').hidden = keeper.keeping;
   $('export').classList.toggle('attention', !keeper.keeping);
@@ -888,6 +893,8 @@ docName.onclick = () => {
 };
 renderDocbarHook = renderDocbar;
 $('keep-text').textContent = CANT_KEEP;
+// The same document open in a second tab: whichever saves second is refused, so say so now.
+tabs = watchTabs((id) => allSessions.some((s) => s.id === id), () => notifyProblems([{ title: 'This document is open in another tab.', lines: ['Changes saved in one tab are refused in the other (“Changed in another tab: reload”). Keep one tab open.'], details: 'Same document open in two tabs.' }]));
 $('doc-retry').onclick = () => { void docSession().flush(); };
 
 /** A built-in is open: an edit isn't made; the name of a copy is asked for, and the edit is made in the copy. */

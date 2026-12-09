@@ -12,6 +12,8 @@ back into `data`, so the files are exactly as `page-format.md` and `book-format.
 used (by a saved item or a built-in) gets ` 2`, ` 3`… added instead of being refused or replacing anything. A new document is named
 `Untitled`, `Untitled 2`…; the app asks for a real name before the first export (JSON or the print zip) and before a page or spread is placed in a book. An Untitled document that was never drawn on is deleted when another is opened or the tab is closed.
 If the browser can't keep documents (no IndexedDB, private mode, a refused first write) the app says so at the top and works from memory; export what you want to keep.
+
+The Library belongs to the site's origin: a new domain or repository name starts empty. Back up first. A save is refused when the stored entry's `updated` is not the one the tab last read or wrote (another tab changed it): "Changed in another tab: reload". The Library window shows whether the browser promised to keep the storage and when a backup was last downloaded (`dotwork.lastBackup` in localStorage).
 This file is only for Dotwork's own backups; journal-system reads the page and
 spread files described in `page-format.md`, which sit inside it unchanged. Books
 (`book-format.md`) and sections are in the same version 1 file. A widget or art entry is `{ name, elements }` (in the store the name is in the entry only); art is a widget of

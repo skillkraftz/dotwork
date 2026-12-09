@@ -40,6 +40,12 @@ Work saves itself in the browser. The page, spread or book you are editing *is* 
 change (a "Saved" mark says so); there is no Save button. Opening another document writes the current one first and replaces nothing. A
 browser that can't keep documents (no IndexedDB, a private window) is told so at the top. Widgets and art are Library documents too. Favorites and
 the printer profile are in `localStorage`. **Back up library** saves all of it in one file and **Restore backup** only ever adds. Exported files are the source of truth.
+
+**Where the Library lives.** In the browser's storage for the site's origin (for GitHub Pages, `https://<user>.github.io`, per browser and
+device). Renaming the repository or moving the site to another domain gives the app a new, empty origin and leaves the old Library behind,
+unreachable from the new address. **Back up library** first, then Restore backup at the new address. The app asks the browser to keep its
+storage (`navigator.storage.persist()`), shows the answer and the date of the last backup in the Library window, and refuses to save over a
+document another tab has changed ("Changed in another tab: reload").
 [docs/product-map.md](docs/product-map.md) lists every screen, store and rule as the code has them.
 
 ## Run it

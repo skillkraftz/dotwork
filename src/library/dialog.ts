@@ -20,6 +20,9 @@ import { BUILTIN_ART, BUILTIN_NOTICES, BUILTIN_SPREADS, BUILTIN_WIDGETS } from '
 import { BUILTIN_SECTIONS } from '../builtin/sections';
 import type { Section } from '../book/sections';
 import { importArtFile } from '../art/report';
+import { backupLine, recordBackup } from './stamp';
+
+const storage = (): Storage | null => { try { return localStorage; } catch { return null; } };
 
 /** What the dialog needs from the editor around it. */
 export interface LibraryHost {
@@ -52,6 +55,8 @@ export interface LibraryHost {
   download(blob: Blob, filename: string): void;
   /** The window was closed; anything that lists the library can refresh. */
   closed?(): void;
+  /** Whether the browser promised to keep the Library's storage; null when it can't say. */
+  persisted?(): boolean | null;
 }
 
 /** A block's first page, for a thumbnail: a spread shows its two pages. */
@@ -104,6 +109,7 @@ export class LibraryDialog {
   private dialog: HTMLDialogElement;
   private msgEl = h('p', { class: 'lib-msg', role: 'status', hidden: true });
   private listEl = h('div', { class: 'lib-list' });
+  private safetyEl = h('p', { class: 'hint lib-safety', 'data-key': 'library-safety' });
   private artRow = h('div', { class: 'lib-save', hidden: true });
   private search = h('input', { type: 'text', 'aria-label': 'Search by name', placeholder: 'Search by name', 'data-help': 'library-search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search' });
   private tabsBar = tabBar('Library sections', TABS.map((t) => [t, TAB_LABEL[t]] as [LibraryTab, string]), 'library-tab',
@@ -139,6 +145,7 @@ export class LibraryDialog {
       h('div', { class: 'lib-find' }, this.search, this.tabsBar.el),
       this.msgEl,
       this.listEl,
+      this.safetyEl,
       h('footer', {},
         h('button', { type: 'button', 'data-help': 'library-export', onclick: () => this.exportBackup() }, 'Back up library'),
         h('button', { type: 'button', 'data-help': 'library-import', onclick: () => file.click() }, 'Restore backup'),
@@ -161,9 +168,17 @@ export class LibraryDialog {
     this.search.value = '';
     this.tab = VIEW_TAB[this.host.view()];
     this.say(null);
+    this.renderSafety();
     this.renderTabs();
     await this.renderList();
     if (!this.dialog.open) this.dialog.showModal();
+  }
+
+  /** Where the Library lives, and when it was last backed up. */
+  private renderSafety() {
+    const p = this.host.persisted?.();
+    const where = p === true ? 'The browser has promised to keep this Library.' : p === false ? 'The browser has not promised to keep this Library: clearing site data or low disk space can erase it.' : '';
+    this.safetyEl.textContent = `${where} ${backupLine(storage())}`.trim();
   }
 
   private say(message: string | string[] | Problem | null) {
@@ -377,6 +392,8 @@ export class LibraryDialog {
     const file = await this.library.exportAll({ favorites: this.host.favorites.list(), printer: this.host.printer.get() });
     const day = file.exported.slice(0, 10);
     this.host.download(new Blob([JSON.stringify(file, null, 2) + '\n'], { type: 'application/json' }), `dotwork-library-${day}.json`);
+    recordBackup(storage());
+    this.renderSafety();
   }
 
   private async importBackup(f: File) {
