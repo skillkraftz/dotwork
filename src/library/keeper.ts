@@ -14,6 +14,8 @@ export class Keeper implements Backend {
   /** Whether documents are being written to the browser's storage. */
   keeping = true;
   reason: unknown = null;
+  /** Whether the browser promised to keep the storage (`navigator.storage.persist()`); null until asked or when it can't say. */
+  persisted: boolean | null = null;
   private listeners = new Set<() => void>();
 
   /** `disk` is null where there is no IndexedDB at all. */
@@ -37,11 +39,14 @@ export class Keeper implements Backend {
   /** Try the storage once, before anything is opened (private modes refuse here). */
   async start(): Promise<void> {
     if (!this.disk || !this.keeping) return;
-    try { await this.disk.check?.(); } catch (err) { this.fallBack(err); }
+    try { await this.disk.check?.(); } catch (err) { this.fallBack(err); return; }
+    try { this.persisted = (await navigator.storage?.persist?.()) ?? null; } catch { this.persisted = null; }
+    this.listeners.forEach((fn) => fn());
   }
 
   all() { return this.current.all(); }
   remove(id: string) { return this.current.remove(id); }
+  get(id: string) { return this.current.get(id); }
 
   async put(item: LibraryItem): Promise<void> {
     try {

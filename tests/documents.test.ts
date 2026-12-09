@@ -549,3 +549,33 @@ describe('when the browser can’t keep documents', () => {
     expect(k.keeping).toBe(true);
   });
 });
+
+describe('two tabs on one document', () => {
+  /** A tab: its own session on the shared backend; every write anywhere gets a later time, as real clocks give. */
+  let tick = 0;
+  function tab(backend: Backend) {
+    let n = 0;
+    const lib = new Library(backend, () => new Date(Date.UTC(2026, 9, 26, 12, 0, 0, ++tick)), () => `tab${tick}-${n++}`);
+    let screen: Page = emptyPage();
+    const adapter: Adapter<Page> = { read: (name) => ({ ...screen, name }), show: (d) => { screen = structuredClone(d); }, blank: emptyPage, isBlank: () => false };
+    const session = new DocSession('page', lib, adapter, SAVE_DELAY_MS, clock());
+    return { lib, session, edit: (p: Page) => { screen = p; session.changed(); } };
+  }
+
+  it('refuses a save over a copy another tab changed, and saves again after reload', async () => {
+    const backend = new FlakyBackend();
+    const a = tab(backend), b = tab(backend);
+    a.edit(box(1)); await a.session.flush();
+    await b.session.open((await a.lib.list())[0]); // the second tab opens the same document
+    a.edit(box(2)); await a.session.flush(); // the first tab saves again
+    expect(a.session.status).toBe('saved');
+    b.edit(box(3)); await b.session.flush(); // the second still holds the older copy
+    expect(b.session.status).toBe('failed');
+    expect(String(b.session.autosave.error)).toContain('Changed in another tab: reload');
+    expect((await a.lib.list())[0].data).toMatchObject({ elements: [{ x: 2 }] }); // nothing was overwritten
+    const c = tab(backend); // a reload is a fresh tab reading the stored copy
+    await c.session.open((await c.lib.list())[0]);
+    c.edit(box(4)); await c.session.flush();
+    expect(c.session.status).toBe('saved');
+  });
+});

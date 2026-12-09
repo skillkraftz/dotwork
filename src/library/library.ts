@@ -28,13 +28,19 @@ export interface Backend {
   all(): Promise<LibraryItem[]>;
   put(item: LibraryItem): Promise<void>;
   remove(id: string): Promise<void>;
+  /** One item, or undefined. */
+  get(id: string): Promise<LibraryItem | undefined>;
 }
+
+/** What a save says when another tab has changed the document since this one read it. */
+export const CHANGED_IN_OTHER_TAB = 'Changed in another tab: reload';
 
 export class MemoryBackend implements Backend {
   private items = new Map<string, LibraryItem>();
   async all() { return [...this.items.values()].map((i) => structuredClone(i)); }
   async put(item: LibraryItem) { this.items.set(item.id, structuredClone(item)); }
   async remove(id: string) { this.items.delete(id); }
+  async get(id: string) { const i = this.items.get(id); return i && structuredClone(i); }
 }
 
 /** The backup file: the whole library as one JSON file. See docs/library-format.md. */
@@ -188,7 +194,12 @@ export class Library {
   }
 
   /** Write the open document over its own entry (autosave). The name is the entry's; the data keeps none. */
-  async write(kind: LibraryKind, id: string, name: string, data: Page | Spread | Book | Section | WidgetData): Promise<LibraryItem> {
+  async write(kind: LibraryKind, id: string, name: string, data: Page | Spread | Book | Section | WidgetData, expected?: string | null): Promise<LibraryItem> {
+    // `expected` is the `updated` this tab last saw. If the stored copy has another, a second tab wrote it: refuse, don't overwrite.
+    if (expected) {
+      const stored = await this.backend.get(id);
+      if (stored && stored.updated !== expected) throw new Error(CHANGED_IN_OTHER_TAB);
+    }
     const item = { id, kind, name, updated: this.now().toISOString(), data: structuredClone(data) } as LibraryItem;
     await this.put(item);
     return withName(item);
